@@ -37,13 +37,33 @@ echo "$(date -u +%FT%TZ) state=$state $summary"
 echo "$(date -u +%FT%TZ) captcha=$captcha_state bot_leads active=$bot_active available=$bot_available $bot_summary"
 echo "$(date -u +%FT%TZ) card_payments active=$pay_active available=$pay_available $pay_summary"
 echo "$(date -u +%FT%TZ) online_rentals active=$onl_active available=$onl_available $onl_summary"
-open_issue() { gh issue list -R "$GITHUB_REPOSITORY" --label "$1" --state open --json number --jq '.[0].number // empty'; }
+# The open issue of a label, the oldest when there are several, so a duplicate never
+# gets comments or an email of its own. A lookup GitHub does not answer is never "no
+# issue" (on 29 Nov 2026 two HTTP 504s opened issues 77 and 78 beside the open 74, and
+# each sent another email): after 3 tries it reads as "?", and a "?" label is left
+# untouched until the next run.
+open_issue() {
+  local out i
+  for i in 1 2 3; do
+    if out=$(gh issue list -R "$GITHUB_REPOSITORY" --label "$1" --state open --json number --jq 'sort_by(.number) | .[0].number // empty'); then
+      printf '%s' "$out"; return 0
+    fi
+    [ "$i" -lt 3 ] && sleep "${ISSUE_LOOKUP_WAIT:-5}"
+  done
+  echo "$(date -u +%FT%TZ) GitHub did not answer the $1 issue lookup in 3 tries: left untouched this run" >&2
+  printf '?'
+}
 down_issue=$(open_issue site-units-down)
 deg_issue=$(open_issue site-units-degraded)
 bot_issue=$(open_issue bot-leads)
 cap_issue=$(open_issue storefront-captcha-off)
 pay_issue=$(open_issue card-payments-silent)
 onl_issue=$(open_issue online-rentals-silent)
+close_issue() {
+  # $1 issue number, $2 comment
+  [ "$1" = "?" ] && return 0
+  gh issue close "$1" -R "$GITHUB_REPOSITORY" --comment "$2"
+}
 if [ "${DRY_RUN:-0}" = "1" ]; then
   echo "DRY RUN, no issue changes. down_issue=${down_issue:-none} degraded_issue=${deg_issue:-none} bot_issue=${bot_issue:-none} captcha_issue=${cap_issue:-none} payments_issue=${pay_issue:-none} online_issue=${onl_issue:-none}"
   exit 0
@@ -58,6 +78,7 @@ create() {
 }
 comment_if_due() {
   # $1 issue number, $2 hours between comments, $3 body
+  [ "$1" = "?" ] && return 0
   last=$(gh issue view "$1" -R "$GITHUB_REPOSITORY" --json comments,createdAt --jq '((.comments | last | .createdAt) // .createdAt) // empty')
   last_epoch=0
   [ -n "$last" ] && last_epoch=$(epoch_of "$last")
@@ -80,7 +101,7 @@ if [ "$bot_active" = "1" ]; then
 elif [ -n "$bot_issue" ] && [ "$bot_available" = "1" ]; then
   # A failed read at either facility is unknown, never clear.
   printf -v clear 'Clear: no bot lead at either facility in 24 hours.\n%s' "$bot_detail"
-  gh issue close "$bot_issue" -R "$GITHUB_REPOSITORY" --comment "$clear"
+  close_issue "$bot_issue" "$clear"
 fi
 
 # Card payments: open on the first run that sees a facility's completed card
@@ -100,7 +121,7 @@ if [ "$pay_active" = "1" ]; then
 elif [ -n "$pay_issue" ] && [ "$pay_available" = "1" ]; then
   # A failed ledger read at either facility is unknown, never clear.
   printf -v pclear 'Clear: %s.\n%s' "$pay_summary" "$pay_detail"
-  gh issue close "$pay_issue" -R "$GITHUB_REPOSITORY" --comment "$pclear"
+  close_issue "$pay_issue" "$pclear"
 fi
 
 # Online rentals: open on the first run that reads BOTH facilities and finds no
@@ -120,7 +141,7 @@ if [ "$onl_active" = "1" ]; then
   fi
 elif [ -n "$onl_issue" ] && [ "$onl_available" = "1" ]; then
   printf -v oclear 'Clear: %s.\n%s' "$onl_summary" "$onl_detail"
-  gh issue close "$onl_issue" -R "$GITHUB_REPOSITORY" --comment "$oclear"
+  close_issue "$onl_issue" "$oclear"
 fi
 
 # Storefront captcha: its own issue, so it is announced at once and never hides,
@@ -134,7 +155,7 @@ if [ "$captcha_state" = "off" ]; then
 $detail"
   fi
 elif [ "$captcha_state" = "on" ] && [ -n "$cap_issue" ]; then
-  gh issue close "$cap_issue" -R "$GITHUB_REPOSITORY" --comment "Captcha back on: the public key answers 405 CAPTCHA_REQUIRED again."
+  close_issue "$cap_issue" "Captcha back on: the public key answers 405 CAPTCHA_REQUIRED again."
 fi
 
 case "$state" in
@@ -149,7 +170,7 @@ case "$state" in
     ;;
   degraded)
     if [ -n "$down_issue" ]; then
-      gh issue close "$down_issue" -R "$GITHUB_REPOSITORY" --comment "Recovered: both sites show their unit list again ($summary)."
+      close_issue "$down_issue" "Recovered: both sites show their unit list again ($summary)."
     fi
     printf -v body '%s.\n\nThe sites are up for customers, but the safety net is at risk: the snapshot only stays useful while this repository'"'"'s refresh workflow and the Monument Integration key keep working. Evidence:\n%s\n\nThis check runs every 5 minutes, comments once a day while it lasts, and closes itself on recovery.' "$summary" "$detail"
     if [ -z "$deg_issue" ]; then
@@ -161,8 +182,8 @@ case "$state" in
     ;;
   ok)
     printf -v rec 'Recovered: %s.\n%s' "$summary" "$detail"
-    [ -n "$down_issue" ] && gh issue close "$down_issue" -R "$GITHUB_REPOSITORY" --comment "$rec"
-    [ -n "$deg_issue" ] && gh issue close "$deg_issue" -R "$GITHUB_REPOSITORY" --comment "$rec"
+    [ -n "$down_issue" ] && close_issue "$down_issue" "$rec"
+    [ -n "$deg_issue" ] && close_issue "$deg_issue" "$rec"
     echo "healthy"
     ;;
 esac
@@ -174,6 +195,7 @@ if [ -n "${ALERT_EMAIL_HELPER:-}" ]; then
       continue  # degraded only pages while Monument refuses the Integration key
     fi
     n=$(open_issue "$label")
+    [ "$n" = "?" ] && continue
     [ -n "$n" ] && python3 "$ALERT_EMAIL_HELPER" --repo "$GITHUB_REPOSITORY" --label "$label" --issue "$n" --result result.json
   done
 fi
