@@ -2,9 +2,9 @@
 
 Public fallback copy of the live unit inventory for Cypress Mini Storage and
 Lifetime Climate Controlled Storage, refreshed from Monument's shopping API by
-the `refresh` workflow. Its schedule says every 5 minutes, but GitHub runs it
-every 2 to 7 hours in practice, so the M4 dispatches it whenever the snapshot is
-more than an hour old.
+the `refresh` workflow. Its schedule says every 30 minutes (every 5 until 7 Dec
+2026, cut to spare the Monument key's 200,000 requests a month); when GitHub runs
+it late the M4 dispatches it whenever the snapshot is more than an hour old.
 
 The websites (cypresslouisiana.com, lifetimeccs.com) read Monument directly and
 only fall back to these files when Monument's API refuses the call, as it did on

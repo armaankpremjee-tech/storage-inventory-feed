@@ -1,9 +1,14 @@
 name: refresh
 # Keeps the public inventory snapshot current. The websites fall back to these
 # files only when Monument's API refuses the live call; see README.md.
+# Every 30 minutes since 7 Dec 2026 (was every 5; relay monument-december-pace-cut-M4_MAX-20261202): each run
+# spends 2 of the Monument key's 200,000 requests a month, GitHub delivered about 154 runs a day (about 308
+# requests), and the snapshot only matters while Monument refuses the live call, when no refresh can read it
+# anyway. The sites cache Monument 30 minutes themselves, the site check calls the feed failing only after 12
+# hours, and the M4 still dispatches a run whenever the heartbeat is over an hour old.
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "11,41 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
