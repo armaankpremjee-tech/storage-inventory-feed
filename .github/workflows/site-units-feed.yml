@@ -3,10 +3,11 @@ name: site-units-feed
 # On 19 Oct 2026 Monument put an AWS WAF CAPTCHA in front of its public
 # storefront key and both sites showed "We could not load current availability"
 # for days before anyone noticed; online move-ins stopped. This check loads the
-# feed on both sites every hour from GitHub (every 5 until 3 Dec 2026, every 30 until
-# 7 Dec 2026: each run also spends about 12 requests of the Monument key's 200,000 a
-# month, about 564 a day at 30 minutes, and the M4 copy below already checks every 5
-# minutes and is the only side that emails; this repository is public, so
+# feed on both sites every 2 hours from GitHub (every 5 until 3 Dec 2026, every 30 until
+# 7 Dec 2026, hourly until 9 Dec 2026: each run also spends about 12 requests of the
+# Monument key's 200,000 a month, about 280 a day hourly and about 140 every 2 hours,
+# and the M4 copy below already checks every 5 minutes and is the only side that
+# emails, so an issue this copy opens reaches the owner only through the M4 anyway; this repository is public, so
 # the minutes are free; the private fleet-watchdog repo would burn its quota),
 # and keeps ONE issue per alert here as state (no @mention: Armaan, 25 Oct 2026,
 # wants 1 email per broken thing, not GitHub notifications). The M4 runs the same
@@ -20,7 +21,7 @@ name: site-units-feed
 # copy in ~/.claude/scripts).
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 */2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

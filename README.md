@@ -33,3 +33,4 @@ an online rental or abandoned cart for longer than the calibrated limit (the 6 N
 2026 checkout stall). The issues are state only and mention nobody. The M4 runs the same
 scripts every 5 minutes (launchd `com.armaan.site-units-watch`) and sends the
 owner 1 email per open alert issue, so an alert does not depend on GitHub's cron.
+The GitHub copy runs every 2 hours since 9 Dec 2026 (about 12 Monument requests a run).

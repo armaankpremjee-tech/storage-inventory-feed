@@ -5,7 +5,8 @@ name: refresh
 # spends 2 of the Monument key's 200,000 requests a month, GitHub delivered about 154 runs a day (about 308
 # requests), and the snapshot only matters while Monument refuses the live call, when no refresh can read it
 # anyway. The sites cache Monument 30 minutes themselves, the site check calls the feed failing only after 12
-# hours, and the M4 still dispatches a run whenever the heartbeat is over an hour old.
+# hours, and the M4 still dispatches a run whenever the heartbeat is over 2 hours old (1 hour until
+# 9 Dec 2026: a healthy heartbeat reaches about 90 minutes, so the M4 dispatched about 20 needless runs a day).
 on:
   schedule:
     - cron: "11,41 * * * *"
