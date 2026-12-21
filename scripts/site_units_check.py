@@ -255,17 +255,22 @@ def check_site(name, domain, uuid):
         out["notes"].append(f"feed try {attempt + 1}: {why} (x-monument-status {h.get('x-monument-status', '?')}) {body[:120].decode(errors='ignore')}")
         if attempt < 2:
             time.sleep(20)
-    status, headers, body = get(f"https://{domain}/", {"accept": "text/html"})
-    html = body.decode(errors="ignore")
-    # Server rendered unit cards carry the UnitGroupCard CSS module class on both
-    # sites. (data-unit-size is NOT reliable: Lifetime's Button drops data attributes.)
-    cards = html.count("UnitGroupCard-module")
-    buttons = html.count("Rent Now") + html.count("Rent Outdoor Storage") + html.count("Join waitlist") + html.count("Join the waitlist")
-    if status == 200 and cards > 0 and buttons > 0:
-        out["cards_ok"] = True
-        out["notes"].append(f"homepage HTTP 200 with {buttons} rendered unit cards")
-    else:
-        out["notes"].append(f"homepage HTTP {status}, rendered unit cards: {'present' if cards else 'MISSING'} ({buttons} buttons)")
+    # 21 Dec 2026: the page gets 3 tries like the feed. With 1 try, 5 of the 6 DOWN alerts of 3 to 20 Dec were a single
+    # HTTP 500 or timeout that the next pass, about 5 minutes later, no longer saw.
+    for attempt in range(3):
+        status, headers, body = get(f"https://{domain}/", {"accept": "text/html"})
+        html = body.decode(errors="ignore")
+        # Server rendered unit cards carry the UnitGroupCard CSS module class on both
+        # sites. (data-unit-size is NOT reliable: Lifetime's Button drops data attributes.)
+        cards = html.count("UnitGroupCard-module")
+        buttons = html.count("Rent Now") + html.count("Rent Outdoor Storage") + html.count("Join waitlist") + html.count("Join the waitlist")
+        if status == 200 and cards > 0 and buttons > 0:
+            out["cards_ok"] = True
+            out["notes"].append(f"homepage HTTP 200 with {buttons} rendered unit cards")
+            break
+        out["notes"].append(f"homepage try {attempt + 1}: HTTP {status}, rendered unit cards: {'present' if cards else 'MISSING'} ({buttons} buttons)")
+        if attempt < 2:
+            time.sleep(20)
     return out
 
 
