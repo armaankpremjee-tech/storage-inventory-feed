@@ -6,7 +6,7 @@ Writes result.json for the workflow's issue step:
   state: "ok" | "degraded" | "down"
   summary: one line
   detail: markdown bullets with the evidence
-  captcha_state: "on" | "off" | "unknown"  (its own alert, label storefront-captcha-off)
+  captcha_state: "on" | "off" | "unknown"  (state only since 22 Dec 2026, no alert)
   bot_leads: {active, available, summary, detail}  (its own alert, label bot-leads)
   card_payments: {active, available, summary, detail}  (its own alert, label card-payments-silent)
   online_rentals: {active, available, summary, detail, hours_since_last, limit_h, lookback_h}
@@ -22,8 +22,8 @@ degraded = every site is up, but the safety net is at risk: the snapshot feed
            hours in practice, not every 5 minutes, so a younger heartbeat is
            normal and is not reported.
 captcha  = the public storefront key probe: 405 CAPTCHA_REQUIRED is "on", a valid
-           inventory is "off" (the storefront answers scripts again), anything
-           else is "unknown" and never changes an alert.
+           inventory is "off", anything else is "unknown". "off" is normal since
+           21 Dec 2026, when Monument turned its picture puzzle off on purpose.
 bot_leads = read only through the Integration key: leads created at either
            facility in the last 24 hours. Active when Abandoned Cart leads come
            in a burst or in a volume no real visitor produces, or any carries a
@@ -279,9 +279,9 @@ def probe_captcha():
     for attempt in range(2):
         st, _, body = get(f"{SHOPPING}/facilities/{SITES[1][2]}/unitGroups", {"x-api-key": PUBLIC_KEY})
         if b"CAPTCHA_REQUIRED" in body:
-            return "on", f"HTTP {st}, captcha on"
+            return "on", f"HTTP {st}, picture puzzle on"
         if st == 200 and valid_inventory(body)[0]:
-            return "off", "HTTP 200 with a valid inventory, captcha OFF"
+            return "off", "HTTP 200 with a valid inventory, picture puzzle off (normal since 21 Dec 2026)"
         if attempt == 0:
             time.sleep(10)
     return "unknown", f"HTTP {st}, no verdict {body[:80].decode(errors='ignore')}"
