@@ -943,4 +943,7 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1:       # 22 Dec 2026: it takes no options, and --help used to do the whole job; now it explains and stops
+        print(__doc__)
+        sys.exit(0 if sys.argv[1] in ("-h", "--help") else 2)
     sys.exit(main())
