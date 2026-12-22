@@ -7,9 +7,8 @@
 # The issues are state, not notifications (Armaan, 25 Oct 2026: "i get too many
 # github notifications"): no @mention, no assignee. The M4 watcher sets
 # ALERT_EMAIL_HELPER, which sends Armaan exactly 1 email per open bot-leads,
-# site-units-down, storefront-captcha-off, card-payments-silent or
-# online-rentals-silent issue (and per degraded issue while Monument refuses the
-# Integration key), and records it in the issue body.
+# site-units-down, card-payments-silent or online-rentals-silent issue (and per
+# degraded issue while Monument refuses the Integration key), and records it in the issue body.
 set -u
 now=$(date -u +%s)
 field() { python3 -c "import json,sys;r=json.load(open('result.json'));v=r.get(sys.argv[1]);print('' if v is None else v)" "$1"; }
@@ -144,18 +143,14 @@ elif [ -n "$onl_issue" ] && [ "$onl_available" = "1" ]; then
   close_issue "$onl_issue" "$oclear"
 fi
 
-# Storefront captcha: its own issue, so it is announced at once and never hides,
-# or is hidden by, the snapshot and key alerts. Unknown changes nothing.
-if [ "$captcha_state" = "off" ]; then
-  printf -v cbody 'Monument'"'"'s public storefront key answers the unit list without a captcha again (it has answered 405 CAPTCHA_REQUIRED since 12 Oct 2026). The captcha is the control that stopped the October 2026 storefront bot, so check today whether Monument changed it on purpose and whether lead creation is open too; the bot-leads alert covers both facilities meanwhile.\n%s\n\nThis check runs every 5 minutes, comments once a day while it lasts, and closes itself when the probe sees the captcha again.' "$detail"
-  if [ -z "$cap_issue" ]; then
-    create storefront-captcha-off "Storefront captcha OFF: Monument's public key answers without a captcha" "$cbody"
-  else
-    comment_if_due "$cap_issue" 24 "Still off.
-$detail"
-  fi
-elif [ "$captcha_state" = "on" ] && [ -n "$cap_issue" ]; then
-  close_issue "$cap_issue" "Captcha back on: the public key answers 405 CAPTCHA_REQUIRED again."
+# Storefront captcha: state only, never an alert, since 22 Dec 2026. Monument turned its
+# picture puzzle off on purpose on 21 Dec 2026 because it stopped real renters, and said so
+# in writing, so "off" is the normal reading. If it comes back "on" the unit lists do not
+# change (the sites read them with their own key), and the online-rentals-silent alert sees a
+# checkout that stops renters. Fake leads are watched directly by the bot-leads alert above. The verdict stays in every run's log and diagnostics; an issue
+# left open from before that date is closed here.
+if [ -n "$cap_issue" ]; then
+  close_issue "$cap_issue" "Closed: Monument confirmed on 21 Dec 2026 that it turned the picture puzzle off on purpose, so this is no longer a fault. Fake leads are watched by the bot-leads alert (now: $bot_summary)."
 fi
 
 case "$state" in
@@ -190,7 +185,7 @@ esac
 
 # Delivery (the M4 only): 1 email per open alert issue, recorded in its body.
 if [ -n "${ALERT_EMAIL_HELPER:-}" ]; then
-  for label in bot-leads site-units-down storefront-captcha-off card-payments-silent online-rentals-silent site-units-degraded; do
+  for label in bot-leads site-units-down card-payments-silent online-rentals-silent site-units-degraded; do
     if [ "$label" = "site-units-degraded" ] && [ "$integration_ok" != "False" ]; then
       continue  # degraded only pages while Monument refuses the Integration key
     fi
