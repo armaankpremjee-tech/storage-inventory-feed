@@ -22,7 +22,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # ref: main, never the commit that queued this run. A run that waited for the one before
+      # it started from the older copy, and its push was refused (2, 3 and 8 Dec 2026).
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Keep the schedule alive (GitHub disables crons after 60 days of repo inactivity)
         run: gh workflow enable refresh.yml -R "$GITHUB_REPOSITORY" || true
       - name: Refresh from Monument
@@ -37,4 +41,11 @@ jobs:
           git add -A
           if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
           git commit -m "inventory refresh $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push
+          # main can still move while this run reads Monument. Put this snapshot on top and try
+          # again; where both changed the same file, this newer reading wins (-X theirs in a rebase).
+          for i in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase -X theirs -q origin main || break
+          done
+          echo "::error::the snapshot was read but not pushed to main"
+          exit 1
