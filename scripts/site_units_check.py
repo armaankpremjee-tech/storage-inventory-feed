@@ -241,6 +241,29 @@ def valid_inventory(body):
     return True, f"{len(data)} groups, {sum(g['availableUnitCount'] for g in data)} units available"
 
 
+ARTICLE = re.compile(r"<article\b([^>]*)>(.*?)</article>", re.S | re.I)
+CARD_ID = re.compile(r"""\bid=["']unit-[^"']*[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}["']""", re.I)
+CARD_PRICE = re.compile(r"\$\s*[\d,]+(?:\.\d\d)?\s*/\s*mo", re.I)
+CARD_ACTION = re.compile(r"Rent (?:Now|Outdoor Storage)|Join (?:the )?waitlist|Sold out", re.I)
+
+
+def unit_cards(html):
+    """How many unit cards the page shows: an <article> with a rent, waitlist or sold out label that also carries
+    the unit group's id or a monthly price.
+
+    Never a CSS class name: the build tool makes those up. On 23 Dec 2026 the Next.js 16.4.1 build turned
+    UnitGroupCard-module__x into jwJXoa_card, and both sites were reported DOWN while every unit was on the page.
+    The id and the price are 2 separate signs, so a redesign that drops 1 of them is no outage either.
+    """
+    n = 0
+    for attrs, inner in ARTICLE.findall(html):
+        text = re.sub(r"<!--.*?-->", "", inner, flags=re.S)
+        text = " ".join(re.sub(r"<[^>]*>", "", text).split())
+        if CARD_ACTION.search(text) and (CARD_ID.search(attrs) or CARD_PRICE.search(text)):
+            n += 1
+    return n
+
+
 def check_site(name, domain, uuid):
     out = {"name": name, "domain": domain, "api_ok": False, "cards_ok": False, "source": "?", "notes": []}
     for attempt in range(3):
@@ -260,15 +283,12 @@ def check_site(name, domain, uuid):
     for attempt in range(3):
         status, headers, body = get(f"https://{domain}/", {"accept": "text/html"})
         html = body.decode(errors="ignore")
-        # Server rendered unit cards carry the UnitGroupCard CSS module class on both
-        # sites. (data-unit-size is NOT reliable: Lifetime's Button drops data attributes.)
-        cards = html.count("UnitGroupCard-module")
-        buttons = html.count("Rent Now") + html.count("Rent Outdoor Storage") + html.count("Join waitlist") + html.count("Join the waitlist")
-        if status == 200 and cards > 0 and buttons > 0:
+        cards = unit_cards(html)
+        if status == 200 and cards > 0:
             out["cards_ok"] = True
-            out["notes"].append(f"homepage HTTP 200 with {buttons} rendered unit cards")
+            out["notes"].append(f"homepage HTTP 200 with {cards} rendered unit cards")
             break
-        out["notes"].append(f"homepage try {attempt + 1}: HTTP {status}, rendered unit cards: {'present' if cards else 'MISSING'} ({buttons} buttons)")
+        out["notes"].append(f"homepage try {attempt + 1}: HTTP {status}, rendered unit cards: {cards or 'MISSING'}")
         if attempt < 2:
             time.sleep(20)
     return out
