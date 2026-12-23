@@ -13,8 +13,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import site_units_check as c  # noqa: E402
 
 FEED = (200, {"x-inventory-source": "monument"}, json.dumps([{"unitGroupUuid": "u1", "availableUnitCount": 3}]).encode())
-GOOD = (200, {}, b'<div class="UnitGroupCard-module__x">Rent Now</div>')
-EMPTY = (200, {}, b"<html>no cards</html>")
+UID = "16cff567-80a6-11f1-88dc-d79b7c94d3e6"
+
+
+def page(body):
+    return 200, {}, ("<html><header><button>Rent Now</button></header>" + body + "</html>").encode()
+
+
+def card(css="jwJXoa_card", ident=f'id="unit-5x10-{UID}"', price="$49<span>/mo</span>", action="Rent Now"):
+    return f'<article {ident} class="{css}"><h4>5 x 10</h4><span>{price}</span><button>{action}</button></article>'
+
+
+GOOD = page(card())
+# The error state keeps a Rent Now button in the header, so a button alone never counts as a card.
+EMPTY = page("<p>We could not load current availability</p>")
 ERR, TIMEOUT = (500, {}, b"oops"), (0, {}, b"timed out")
 
 
@@ -55,4 +67,28 @@ for name, bad in (("HTTP 500", ERR), ("timeout", TIMEOUT), ("page without cards"
     expect(f"{name} 3 times is down", not out["cards_ok"] and out["api_ok"] and waits == [20, 20] and n == 3)
 out, waits, n = run(ERR, [GOOD])
 expect("a dead feed is still down with a good page", not out["api_ok"] and out["cards_ok"])
+# 23 Dec 2026: a build that only renamed the CSS classes was reported as an outage of both sites.
+for name, body in (
+    ("class names of the build before 23 Dec 2026", card(css="UnitGroupCard-module__a1b2__card")),
+    ("class names of the Next.js 16.4.1 build", card(css="jwJXoa_card")),
+    ("no class name at all", card(css="")),
+    ("Lifetime card id", card(ident=f'id="unit-card-{UID}" data-featured-outdoor="true"', action="Rent Outdoor Storage")),
+    ("a redesign without the id", card(ident="")),
+    ("a redesign without the price", card(price="Call for price")),
+    ("everything rented, waitlist", card(action="Join Waitlist")),
+    ("everything rented, no waitlist", card(action="Sold out")),
+    ("React comment inside the price", card(ident="", price="$<!-- -->1,049.50<!-- --> /mo")),
+):
+    out, waits, n = run(FEED, [page(body)])
+    expect(f"{name}: up", out["cards_ok"] and n == 1 and "with 1 rendered unit cards" in out["notes"][-1])
+for name, body in (
+    ("an article that is no unit card", "<article><h3>How to pack</h3><p>Rent Now and save</p></article>"),
+    ("a price outside a card", "<p>Units from $49/mo. Rent Now</p>"),
+    ("a card with no way to rent", card(action="")),
+    ("cards only in script data", "<script>push('UnitGroupCard-module jwJXoa_card Rent Now $49/mo')</script>"),
+):
+    out, waits, n = run(FEED, [page(body)])
+    expect(f"{name}: down", not out["cards_ok"] and n == 3)
+out, waits, n = run(FEED, [page(card() * 6)])
+expect("the note counts cards, not buttons", "with 6 rendered unit cards" in out["notes"][-1])
 print(f"ok, {checks} checks")
