@@ -91,4 +91,29 @@ for name, body in (
     expect(f"{name}: down", not out["cards_ok"] and n == 3)
 out, waits, n = run(FEED, [page(card() * 6)])
 expect("the note counts cards, not buttons", "with 6 rendered unit cards" in out["notes"][-1])
+# 26 Dec 2026: 3 "degraded" alerts (13 Dec, 2 on 26 Dec) were 1 HTTP 503 of GitHub's file host, gone on the next pass.
+STATUS = (200, {}, b'{"ok": true}')
+
+
+def status(answers):
+    answers, waits, asked = list(answers), [], []
+
+    def get(url, headers=None, timeout=30):
+        asked.append(url)
+        return answers.pop(0) if len(answers) > 1 else answers[0]
+    old = c.get, c.time.sleep
+    c.get, c.time.sleep = get, waits.append
+    try:
+        return c.read_feed_status(), waits, asked
+    finally:
+        c.get, c.time.sleep = old
+
+
+(st, body), waits, asked = status([STATUS])
+expect("status file: 1 read, no wait", st == 200 and body == STATUS[2] and waits == [] and asked == [c.FEED_STATUS])
+for name, bad in (("HTTP 503", (503, {}, b"")), ("timeout", TIMEOUT)):
+    (st, body), waits, asked = status([bad, STATUS])
+    expect(f"status file: 1 {name} then good is good", st == 200 and body == STATUS[2] and waits == [10])
+    (st, body), waits, asked = status([bad])
+    expect(f"status file: {name} 3 times stays a failure", st == bad[0] and waits == [10, 10] and len(asked) == 3)
 print(f"ok, {checks} checks")
