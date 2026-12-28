@@ -839,6 +839,16 @@ _BOT_KEYS = ("active", "available", "summary", "detail")
 _ONLINE_KEYS = ("active", "available", "summary", "detail", "hours_since_last", "limit_h", "lookback_h")
 
 
+def read_feed_status():
+    """(HTTP status, body) of the snapshot's status.json. 26 Dec 2026: 3 tries, 10 s apart. With 1 try, the 3 "degraded"
+    alerts of 13 and 26 Dec were each 1 HTTP 503 of GitHub's file host and closed on the next pass."""
+    for attempt in range(3):
+        st, _, body = get(FEED_STATUS)
+        if st == 200 or attempt == 2:
+            return st, body
+        time.sleep(10)
+
+
 def _keyed_cache_min():
     try:
         return max(0, int(os.environ.get("SITE_UNITS_KEYED_CACHE_MIN", "0") or 0))
@@ -882,7 +892,7 @@ def main():
     diag.append(integration_diag)
     captcha_state, captcha_note = probe_captcha()
     diag.append(f"Monument direct with the public storefront key: {captcha_note}")
-    st, _, body = get(FEED_STATUS)
+    st, body = read_feed_status()
     feed_ok, feed_age_min = False, None
     feed_note = f"snapshot feed status.json: HTTP {st}"
     if st == 200:
